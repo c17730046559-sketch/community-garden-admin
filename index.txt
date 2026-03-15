@@ -1,0 +1,2170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>绿邻社区 · 管理后台</title>
+    <!-- Tailwind + Font Awesome 官方资源 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- 思源黑体 (Noto Sans SC) 提升字体质感 -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* 全局平滑 & 框架尺寸 */
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background: #f1f5f9;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 2;
+            padding: 2;
+        }
+        /* 主容器：模拟桌面框架，所有页面绝对定位叠加，通过JS控制显示 */
+        .app-container {
+            position: relative;
+            width: 100%;
+            height: 100vh; 
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 30px 60px -20px rgba(0, 40, 0, 0.4);
+            overflow: hidden;
+        }
+        /* 每个页面占满容器，默认隐藏 */
+        .page {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.2s ease;
+            background: #f8fafc;
+            overflow: hidden;              /* 隐藏页面溢出，滚动交给内部 */
+            display: flex;                 /* 启用 Flex 布局 */
+            flex-direction: row;           /* 水平排列侧边栏和主内容 */
+        }
+        .page.active {
+            opacity: 1;
+            visibility: visible;
+            z-index: 10;
+        }
+        /* 侧边栏固定样式 */
+        .sidebar {
+            width: 260px;
+            height: 100%;
+            background: linear-gradient(180deg, #166534 0%, #14532d 100%);
+            color: white;
+            padding: 24px 0;
+            flex-shrink: 0;        /* 防止侧边栏被压缩 */
+            position: relative;    /* 从固定定位改为相对定位 */
+        }
+        .sidebar-item {
+            padding: 16px 24px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+            border-left: 4px solid transparent;
+        }
+        .sidebar-item:hover, .sidebar-item.active {
+            background: rgba(255,255,255,0.1);
+            border-left-color: #4ade80;
+        }
+        .sidebar-item i { width: 24px; text-align: center; font-size: 18px; }
+        .main-content {
+            flex: 1;                       /* 占据剩余宽度 */
+            height: 100%;
+            overflow-y: auto;               /* 右侧内容滚动 */
+            background: #f8fafc;
+        }
+        .header {
+            height: 70px;
+            background: white;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 32px;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        /* 卡片/表格/按钮等样式 (与原style合并，保证所有类名可用) */
+        .stat-card { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); border: 1px solid #e2e8f0; }
+        .trend-up { color: #16a34a; }
+        .trend-down { color: #dc2626; }
+        .chart-container { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); border: 1px solid #e2e8f0; }
+        .data-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+        .data-table th { background: #f8fafc; padding: 16px; text-align: left; font-size: 13px; font-weight: 600; color: #64748b; text-transform: uppercase; border-bottom: 1px solid #e2e8f0; }
+        .data-table td { padding: 16px; border-bottom: 1px solid #f1f5f9; font-size: 14px; color: #334155; }
+        .status-badge { padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+        .status-available { background: #dcfce7; color: #166534; }
+        .status-occupied { background: #fee2e2; color: #991b1b; }
+        .status-pending { background: #fef3c7; color: #92400e; }
+        .status-active { background: #dbeafe; color: #1e40af; }
+        .status-ended { background: #f3f4f6; color: #6b7280; }
+        .btn-primary { background: #16a34a; color: white; padding: 10px 20px; border-radius: 8px; font-weight: 600; font-size: 14px; display: inline-flex; align-items: center; gap: 8px; transition: all 0.2s; border: none; cursor: pointer; }
+        .btn-primary:hover { background: #15803d; }
+        .btn-secondary { background: white; color: #334155; border: 1px solid #d1d5db; padding: 10px 20px; border-radius: 8px; font-weight: 600; font-size: 14px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+        .btn-danger { background: #dc2626; color: white; padding: 10px 20px; border-radius: 8px; font-weight: 600; border: none; cursor: pointer; }
+        .map-view { background: #dcfce7; background-image: linear-gradient(#bbf7d0 1px, transparent 1px), linear-gradient(90deg, #bbf7d0 1px, transparent 1px); background-size: 60px 60px; position: relative; height: 500px; border-radius: 12px; overflow: hidden; }
+        .plot-marker { position: absolute; width: 80px; height: 80px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 18px; color: white; border: 3px solid white; box-shadow: 0 4px 6px rgba(0,0,0,0.1); cursor: pointer; transition: all 0.2s; }
+        .plot-available { background: #22c55e; }
+        .plot-occupied { background: #9ca3af; }
+        .plot-pending { background: #f59e0b; }
+        /* 地块选中状态（亮绿发光版） */
+        .plot-marker.plot-selected {
+            border: 4px solid #4ade80;          /* 亮绿色边框 */
+            box-shadow: 0 0 0 2px white, 0 0 20px rgba(74, 222, 128, 0.8); /* 白色内边 + 绿色外发光 */
+            transform: scale(1.2);              /* 放大一点 */
+            z-index: 10;
+            transition: all 0.2s ease;
+        }
+        .modal-overlay { position: fixed; top:0; left:0; right:0; bottom:0; background: rgba(0,0,0,0.5); display: none; align-items: center; justify-content: center; z-index: 200; }
+        .modal-content { background: white; border-radius: 16px; width: 600px; max-height: 80vh; overflow-y: auto; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25); }
+        .modal-large { width: 900px; }
+        .login-container { width: 100%; height: 100%; display: flex; background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); }
+        .login-left { width: 50%; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 60px; }
+        .login-right { width: 50%; background: white; display: flex; flex-direction: column; justify-content: center; padding: 60px; }
+        .login-logo { width: 120px; height: 120px; background: linear-gradient(135deg, #16a34a 0%, #15803d 100%); border-radius: 24px; display: flex; align-items: center; justify-content: center; color: white; font-size: 60px; margin-bottom: 32px; }
+        .tab-nav { display: flex; gap: 8px}
+        .tab-item { padding: 12px 24px; font-weight: 600; color: #64748b; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; }
+        .tab-item.active { color: #16a34a; border-bottom-color: #16a34a; }
+        .form-input { width: 100%; padding: 12px 16px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 15px; }
+        .form-input:focus { outline: none; border-color: #16a34a; box-shadow: 0 0 0 3px rgba(22,163,74,0.1); }
+        .quick-card { background: white; border-radius: 12px; padding: 20px; display: flex; align-items: center; gap: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); border: 1px solid #e2e8f0; cursor: pointer; }
+        .quick-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+        .vertical-tabs { width: 200px; border-right: 1px solid #e2e8f0; padding-right: 24px; }
+        .vertical-tab { padding: 14px 16px; border-radius: 8px; font-weight: 500; color: #64748b; cursor: pointer; margin-bottom: 4px; display: flex; align-items: center; gap: 10px; }
+        .vertical-tab:hover, .vertical-tab.active { background: #f0fdf4; color: #16a34a; font-weight: 600; }
+        .user-avatar { width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(135deg, #22c55e, #16a34a); display: flex; align-items: center; justify-content: center; color: white; font-weight: 600; }
+        .product-thumb { width: 60px; height: 60px; border-radius: 8px; background: #f3f4f6; display: flex; align-items: center; justify-content: center; font-size: 28px; }
+        .page-btn { padding: 8px 16px; border: 1px solid #e5e7eb; border-radius: 8px; background: white; cursor: pointer; }
+        .page-btn.active { background: #16a34a; color: white; border-color: #16a34a; }
+        .search-box { position: relative; }
+        .search-box i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #9ca3af; }
+        .search-box input { padding-left: 40px; height: 44px; }
+        /* 模拟图片 */
+        .unsplash-demo { background: #a7f3d0; background-image: url('https://images.unsplash.com/photo-1591857177580-dc82b9ac4e1e?w=80&h=80&fit=crop'); background-size: cover; }
+    </style>
+</head>
+<body>
+<div class="app-container">
+    <!-- ================= 登录页 ================= -->
+    <div id="page-login" class="page active">
+        <div class="login-container">
+            <div class="login-left">
+                <div class="login-logo"><i class="fas fa-seedling"></i></div>
+                <h1 class="text-4xl font-bold text-gray-800 mb-4">智慧社区种植平台</h1>
+                <p class="text-xl text-gray-600 text-center max-w-md">连接邻里，共享种植乐趣<br>科技助力，打造绿色社区</p>
+                <div class="mt-12 flex gap-8 text-gray-500">
+                    <div class="text-center"><i class="fas fa-users text-3xl mb-2"></i><p>邻里互助</p></div>
+                    <div class="text-center"><i class="fas fa-leaf text-3xl mb-2"></i><p>绿色生活</p></div>
+                    <div class="text-center"><i class="fas fa-award text-3xl mb-2"></i><p>积分激励</p></div>
+                </div>
+            </div>
+            <div class="login-right">
+                <h2 class="text-3xl font-bold text-gray-800 mb-2">欢迎登录</h2>
+                <p class="text-gray-500 mb-8">社区工作人员管理后台</p>
+                <div class="space-y-6">
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-2">用户名</label>
+                        <div class="relative"><i class="fas fa-user absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"></i><input type="text" class="form-input pl-12 h-14 text-lg" placeholder="请输入用户名"></div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-700 mb-2">密码</label>
+                        <div class="relative"><i class="fas fa-lock absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"></i><input type="password" class="form-input pl-12 h-14 text-lg" placeholder="请输入密码"><i class="fas fa-eye absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 cursor-pointer"></i></div>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <label class="flex items-center gap-2"><input type="checkbox" class="w-5 h-5 rounded border-gray-300 text-green-600"> <span class="text-gray-600">记住我</span></label>
+                        <a href="#" class="text-green-600 hover:underline">忘记密码？</a>
+                    </div>
+                    <button id="loginBtn" class="w-full h-14 bg-gradient-to-r from-green-600 to-green-700 text-white rounded-xl font-bold text-lg shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-3"><i class="fas fa-sign-in-alt"></i> 登录</button>
+                </div>
+                <div class="mt-8 pt-8 border-t border-gray-200"><p class="text-sm text-gray-500 text-center">遇到问题？请联系技术支持：400-888-8888</p></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= 仪表盘 ================= -->
+    <div id="page-dashboard" class="page">
+        <!-- 侧边栏 (active 仪表盘) -->
+        <div class="sidebar">
+            <div class="px-6 mb-8"><div class="flex items-center gap-3 mb-2"><div class="w-10 h-10 bg-white bg-opacity-20 rounded-lg flex items-center justify-center"><i class="fas fa-seedling text-xl"></i></div><span class="text-xl font-bold">种植平台</span></div><p class="text-xs text-green-200 px-1">管理后台</p></div>
+            <div class="sidebar-item active" data-page="dashboard"><i class="fas fa-chart-line"></i><span>仪表盘</span></div>
+            <div class="sidebar-item" data-page="land"><i class="fas fa-map-marked-alt"></i><span>土地管理</span></div>
+            <div class="sidebar-item" data-page="activity"><i class="fas fa-calendar-alt"></i><span>活动管理</span></div>
+            <div class="sidebar-item" data-page="audit"><i class="fas fa-check-circle"></i><span>内容审核</span></div>
+            <div class="sidebar-item" data-page="user"><i class="fas fa-users"></i><span>用户管理</span></div>
+            <div class="sidebar-item" data-page="points"><i class="fas fa-coins"></i><span>积分管理</span></div>
+            <div class="sidebar-item" data-page="tools"><i class="fas fa-tools"></i><span>共享设备</span></div>
+            <div class="sidebar-item" data-page="settings"><i class="fas fa-cog"></i><span>系统设置</span></div>
+        </div>
+        <!-- 主内容 -->
+        <div class="main-content">
+            <!-- 顶部栏：仅保留标题和头像 -->
+            <div class="header">
+                <div>
+                    <h1 class="text-2xl font-bold text-gray-800">欢迎回来，管理员</h1>
+                    <p class="text-sm text-gray-500 mt-1">今天是 2026年3月15日 星期五</p>
+                </div>
+                <div class="flex items-center gap-4">
+                    <div class="w-10 h-10 rounded-full bg-gradient-to-br from-green-500 to-green-600 flex items-center justify-center text-white font-bold">
+                        管
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 内容区 -->
+            <div class="p-8">
+                <!-- 1. 快捷入口（消息提醒）-->
+                <div class="grid grid-cols-3 gap-6 mb-8">
+                    <div class="quick-card">
+                        <div class="quick-icon bg-yellow-100 text-yellow-600">
+                            <i class="fas fa-clock"></i>
+                        </div>
+                        <div class="flex-1">
+                            <h4 class="font-bold text-gray-800">待审核申请</h4>
+                            <p class="text-sm text-gray-500">土地认养申请等待审核</p>
+                        </div>
+                        <span class="w-8 h-8 bg-yellow-500 text-white rounded-full flex items-center justify-center font-bold text-sm">5</span>
+                    </div>
+                    
+                    <div class="quick-card">
+                        <div class="quick-icon bg-red-100 text-red-600">
+                            <i class="fas fa-exclamation-triangle"></i>
+                        </div>
+                        <div class="flex-1">
+                            <h4 class="font-bold text-gray-800">待处理举报</h4>
+                            <p class="text-sm text-gray-500">邻里圈内容举报待处理</p>
+                        </div>
+                        <span class="w-8 h-8 bg-red-500 text-white rounded-full flex items-center justify-center font-bold text-sm">3</span>
+                    </div>
+                    
+                    <div class="quick-card">
+                        <div class="quick-icon bg-blue-100 text-blue-600">
+                            <i class="fas fa-tools"></i>
+                        </div>
+                        <div class="flex-1">
+                            <h4 class="font-bold text-gray-800">工具租借中</h4>
+                            <p class="text-sm text-gray-500">当前借出工具数量</p>
+                        </div>
+                        <span class="w-8 h-8 bg-blue-500 text-white rounded-full flex items-center justify-center font-bold text-sm">12</span>
+                    </div>
+                </div>
+
+                <!-- 2. 时间筛选按钮（今日/本周/本月）-->
+                <div class="flex justify-end mb-8">
+                    <div class="flex bg-gray-100 rounded-lg p-1">
+                        <button class="px-4 py-2 rounded-md bg-white shadow-sm text-sm font-medium text-gray-800">今日</button>
+                        <button class="px-4 py-2 rounded-md text-sm font-medium text-gray-600 hover:bg-white hover:shadow-sm">本周</button>
+                        <button class="px-4 py-2 rounded-md text-sm font-medium text-gray-600 hover:bg-white hover:shadow-sm">本月</button>
+                    </div>
+                </div>
+
+                <!-- 3. 指标卡片 -->
+                <div class="grid grid-cols-4 gap-6 mb-8">
+                    <div class="stat-card">
+                        <div class="flex items-center justify-between mb-4">
+                            <span class="text-gray-500 text-sm font-medium">地块认养率</span>
+                            <div class="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center text-green-600">
+                                <i class="fas fa-map"></i>
+                            </div>
+                        </div>
+                        <div class="flex items-end gap-3">
+                            <span class="text-3xl font-bold text-gray-800">78.5%</span>
+                            <span class="trend-up text-sm font-medium flex items-center gap-1 mb-1">
+                                <i class="fas fa-arrow-up"></i> 5.2%
+                            </span>
+                        </div>
+                        <p class="text-gray-400 text-xs mt-2">较上月同期</p>
+                    </div>
+                    
+                    <div class="stat-card">
+                        <div class="flex items-center justify-between mb-4">
+                            <span class="text-gray-500 text-sm font-medium">活跃用户数</span>
+                            <div class="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center text-blue-600">
+                                <i class="fas fa-users"></i>
+                            </div>
+                        </div>
+                        <div class="flex items-end gap-3">
+                            <span class="text-3xl font-bold text-gray-800">248</span>
+                            <span class="trend-up text-sm font-medium flex items-center gap-1 mb-1">
+                                <i class="fas fa-arrow-up"></i> 12.8%
+                            </span>
+                        </div>
+                        <p class="text-gray-400 text-xs mt-2">较上月同期</p>
+                    </div>
+                    
+                    <div class="stat-card">
+                        <div class="flex items-center justify-between mb-4">
+                            <span class="text-gray-500 text-sm font-medium">今日积分发放</span>
+                            <div class="w-10 h-10 bg-orange-100 rounded-lg flex items-center justify-center text-orange-600">
+                                <i class="fas fa-coins"></i>
+                            </div>
+                        </div>
+                        <div class="flex items-end gap-3">
+                            <span class="text-3xl font-bold text-gray-800">560</span>
+                            <span class="trend-down text-sm font-medium flex items-center gap-1 mb-1">
+                                <i class="fas fa-arrow-down"></i> 3.1%
+                            </span>
+                        </div>
+                        <p class="text-gray-400 text-xs mt-2">较昨日</p>
+                    </div>
+                    
+                    <div class="stat-card">
+                        <div class="flex items-center justify-between mb-4">
+                            <span class="text-gray-500 text-sm font-medium">活动参与人数</span>
+                            <div class="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center text-purple-600">
+                                <i class="fas fa-calendar-check"></i>
+                            </div>
+                        </div>
+                        <div class="flex items-end gap-3">
+                            <span class="text-3xl font-bold text-gray-800">56</span>
+                            <span class="trend-up text-sm font-medium flex items-center gap-1 mb-1">
+                                <i class="fas fa-arrow-up"></i> 8.4%
+                            </span>
+                        </div>
+                        <p class="text-gray-400 text-xs mt-2">较上周同期</p>
+                    </div>
+                </div>
+                
+                <!-- 4. 图表区域 -->
+                <div class="grid grid-cols-2 gap-6">
+                    <!-- 用户增长趋势图表 -->
+                    <div class="chart-container">
+                        <div class="flex items-center justify-between mb-6">
+                            <h3 class="text-lg font-bold text-gray-800">用户增长趋势</h3>
+                            <select class="text-sm border border-gray-200 rounded-lg px-3 py-2">
+                                <option>近7天</option>
+                                <option>近30天</option>
+                                <option>近90天</option>
+                            </select>
+                        </div>
+                        <div class="relative w-full" style="height: 260px;">
+                            <canvas id="userTrendChart" class="absolute inset-0 w-full h-full"></canvas>
+                        </div>
+                    </div>
+
+                    <script>
+                    (function() {
+                        // 图表数据
+                        const dates = ['3/9', '3/10', '3/11', '3/12', '3/13', '3/14', '今天'];
+                        const values = [40, 55, 45, 70, 60, 80, 100];
+                        const maxValue = 100;
+
+                        const canvas = document.getElementById('userTrendChart');
+                        if (!canvas) return;
+
+                        function drawChart() {
+                            const container = canvas.parentElement;
+                            const containerWidth = container.clientWidth;
+                            const containerHeight = container.clientHeight;
+
+                            const dpr = window.devicePixelRatio || 1;
+                            canvas.width = containerWidth * dpr;
+                            canvas.height = containerHeight * dpr;
+                            canvas.style.width = containerWidth + 'px';
+                            canvas.style.height = containerHeight + 'px';
+
+                            const ctx = canvas.getContext('2d');
+                            ctx.scale(dpr, dpr);
+                            ctx.clearRect(0, 0, containerWidth, containerHeight);
+
+                            const barWidth = (containerWidth - 32) / dates.length * 0.6;
+                            const barSpacing = (containerWidth - 32) / dates.length;
+                            const bottomMargin = 24;
+                            const chartHeight = containerHeight - bottomMargin;
+                            const baseY = containerHeight - bottomMargin;
+                            const radius = 6;
+
+                            function roundedRect(ctx, x, y, width, height, radius) {
+                                if (width < 2 * radius) radius = width / 2;
+                                if (height < 2 * radius) radius = height / 2;
+                                ctx.beginPath();
+                                ctx.moveTo(x + radius, y);
+                                ctx.lineTo(x + width - radius, y);
+                                ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+                                ctx.lineTo(x + width, y + height - radius);
+                                ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+                                ctx.lineTo(x + radius, y + height);
+                                ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+                                ctx.lineTo(x, y + radius);
+                                ctx.quadraticCurveTo(x, y, x + radius, y);
+                                ctx.closePath();
+                                ctx.fill();
+                            }
+
+                            for (let i = 0; i < values.length; i++) {
+                                const x = 16 + i * barSpacing + (barSpacing - barWidth) / 2;
+                                const barHeight = (values[i] / maxValue) * chartHeight;
+                                const y = baseY - barHeight;
+                                ctx.fillStyle = i === values.length - 1 ? '#22c55e' : '#86efac';
+                                roundedRect(ctx, x, y, barWidth, barHeight, radius);
+                            }
+
+                            ctx.strokeStyle = '#ef4444';
+                            ctx.lineWidth = 2;
+                            ctx.beginPath();
+                            for (let i = 0; i < values.length; i++) {
+                                const x = 16 + i * barSpacing + barSpacing / 2;
+                                const barHeight = (values[i] / maxValue) * chartHeight;
+                                const y = baseY - barHeight;
+                                if (i === 0) ctx.moveTo(x, y);
+                                else ctx.lineTo(x, y);
+                            }
+                            ctx.stroke();
+
+                            ctx.fillStyle = '#ef4444';
+                            for (let i = 0; i < values.length; i++) {
+                                const x = 16 + i * barSpacing + barSpacing / 2;
+                                const barHeight = (values[i] / maxValue) * chartHeight;
+                                const y = baseY - barHeight;
+                                ctx.beginPath();
+                                ctx.arc(x, y, 4, 0, 2 * Math.PI);
+                                ctx.fill();
+                                ctx.fillStyle = '#ffffff';
+                                ctx.beginPath();
+                                ctx.arc(x - 1, y - 1, 1.5, 0, 2 * Math.PI);
+                                ctx.fill();
+                                ctx.fillStyle = '#ef4444';
+                            }
+
+                            ctx.fillStyle = '#6b7280';
+                            ctx.font = '12px "Noto Sans SC", sans-serif';
+                            ctx.textAlign = 'center';
+                            for (let i = 0; i < dates.length; i++) {
+                                const x = 16 + i * barSpacing + barSpacing / 2;
+                                ctx.fillText(dates[i], x, containerHeight - 6);
+                            }
+                        }
+
+                        drawChart();
+                        let resizeTimer;
+                        window.addEventListener('resize', function() {
+                            clearTimeout(resizeTimer);
+                            resizeTimer = setTimeout(drawChart, 100);
+                        });
+                    })();
+                    </script>
+                    
+                    <div class="chart-container">
+                        <div class="flex items-center justify-between mb-6">
+                            <h3 class="text-lg font-bold text-gray-800">积分流向分布</h3>
+                            <button class="text-sm text-green-600 font-medium">查看详情</button>
+                        </div>
+                        <div class="flex items-center gap-8">
+                            <div class="w-48 h-48 relative">
+                                <svg viewBox="0 0 100 100" class="w-full h-full transform -rotate-90">
+                                    <circle cx="50" cy="50" r="40" fill="none" stroke="#dcfce7" stroke-width="20"/>
+                                    <circle cx="50" cy="50" r="40" fill="none" stroke="#16a34a" stroke-width="20" stroke-dasharray="125.6 251.2"/>
+                                    <circle cx="50" cy="50" r="40" fill="none" stroke="#4ade80" stroke-width="20" stroke-dasharray="75.4 251.2" stroke-dashoffset="-125.6"/>
+                                    <circle cx="50" cy="50" r="40" fill="none" stroke="#86efac" stroke-width="20" stroke-dasharray="50.2 251.2" stroke-dashoffset="-200.9"/>
+                                </svg>
+                                <div class="absolute inset-0 flex items-center justify-center flex-col">
+                                    <span class="text-3xl font-bold text-gray-800">560</span>
+                                    <span class="text-xs text-gray-500">今日积分</span>
+                                </div>
+                            </div>
+                            <div class="flex-1 space-y-4">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-4 h-4 rounded bg-green-600"></div>
+                                    <span class="text-sm text-gray-600 flex-1">活动参与奖励</span>
+                                    <span class="font-bold text-gray-800">37.3%</span>
+                                </div>
+                                <div class="flex items-center gap-3">
+                                    <div class="w-4 h-4 rounded bg-green-400"></div>
+                                    <span class="text-sm text-gray-600 flex-1">每日签到奖励</span>
+                                    <span class="font-bold text-gray-800">29.4%</span>
+                                </div>
+                                <div class="flex items-center gap-3">
+                                    <div class="w-4 h-4 rounded bg-green-300"></div>
+                                    <span class="text-sm text-gray-600 flex-1">互助任务奖励</span>
+                                    <span class="font-bold text-gray-800">18.7%</span>
+                                </div>
+                                <div class="flex items-center gap-3">
+                                    <div class="w-4 h-4 rounded bg-gray-200"></div>
+                                    <span class="text-sm text-gray-600 flex-1">其他</span>
+                                    <span class="font-bold text-gray-800">14.6%</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= 土地管理 ================= -->
+    <div id="page-land" class="page">
+        <!-- 侧边栏 (active 土地管理) -->
+        <div class="sidebar">
+            <div class="px-6 mb-8"><div class="flex items-center gap-3 mb-2"><div class="w-10 h-10 bg-white bg-opacity-20 rounded-lg flex items-center justify-center"><i class="fas fa-seedling text-xl"></i></div><span class="text-xl font-bold">种植平台</span></div><p class="text-xs text-green-200 px-1">管理后台</p></div>
+            <div class="sidebar-item" data-page="dashboard"><i class="fas fa-chart-line"></i><span>仪表盘</span></div>
+            <div class="sidebar-item active" data-page="land"><i class="fas fa-map-marked-alt"></i><span>土地管理</span></div>
+            <div class="sidebar-item" data-page="activity"><i class="fas fa-calendar-alt"></i><span>活动管理</span></div>
+            <div class="sidebar-item" data-page="audit"><i class="fas fa-check-circle"></i><span>内容审核</span></div>
+            <div class="sidebar-item" data-page="user"><i class="fas fa-users"></i><span>用户管理</span></div>
+            <div class="sidebar-item" data-page="points"><i class="fas fa-coins"></i><span>积分管理</span></div>
+            <div class="sidebar-item" data-page="tools"><i class="fas fa-tools"></i><span>共享设备</span></div>
+            <div class="sidebar-item" data-page="settings"><i class="fas fa-cog"></i><span>系统设置</span></div>
+        </div>
+        <!-- 主内容 -->
+        <div class="main-content">
+            <div class="header">
+                <div class="flex items-center gap-4">
+                    <h1 class="text-2xl font-bold text-gray-800">土地管理</h1>
+                    <span class="px-3 py-1 bg-yellow-100 text-yellow-700 rounded-full text-sm font-medium flex items-center gap-2 cursor-pointer hover:bg-yellow-200">
+                        <i class="fas fa-clock"></i> 5个待审核申请
+                    </span>
+                </div>
+                <div class="flex items-center gap-4">
+                    <!-- 头像 -->
+                    <div class="w-10 h-10 rounded-full bg-gradient-to-br from-green-500 to-green-600 flex items-center justify-center text-white font-bold">管</div>
+                </div>
+            </div>
+            
+            <div class="p-8">
+                <!-- 视图切换 + 状态图例 + 筛选/新增地块按钮 合并一行 -->
+                <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+                    <div class="flex items-center gap-4 flex-wrap">
+                        <!-- 视图切换按钮组 -->
+                        <div class="flex bg-gray-100 rounded-lg p-1">
+                            <button class="px-6 py-2 rounded-md bg-white shadow-sm text-sm font-medium text-gray-800 flex items-center gap-2">
+                                <i class="fas fa-map"></i> 地图视图
+                            </button>
+                            <button class="px-6 py-2 rounded-md text-sm font-medium text-gray-600 hover:bg-white hover:shadow-sm flex items-center gap-2">
+                                <i class="fas fa-list"></i> 列表视图
+                            </button>
+                        </div>
+                        <!-- 状态图例 -->
+                        <div class="flex items-center gap-4 text-sm">
+                            <div class="flex items-center gap-2">
+                                <div class="w-4 h-4 rounded bg-green-500"></div>
+                                <span class="text-gray-600">空闲 (12)</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <div class="w-4 h-4 rounded bg-gray-400"></div>
+                                <span class="text-gray-600">已认养 (28)</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <div class="w-4 h-4 rounded bg-yellow-500"></div>
+                                <span class="text-gray-600">审核中 (5)</span>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- 筛选和新增地块按钮（移至最右侧） -->
+                    <div class="flex items-center gap-2">
+                        <button class="btn-secondary">
+                            <i class="fas fa-filter"></i> 筛选
+                        </button>
+                        <button class="btn-primary">
+                            <i class="fas fa-plus"></i> 新增地块
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- 地图视图 -->
+                <div class="map-view mb-6">
+                    <div class="plot-marker plot-occupied" style="top: 10%; left: 10%;">A1</div>
+                    <div class="plot-marker plot-occupied" style="top: 10%; left: 25%;">A2</div>
+                    <div class="plot-marker plot-available plot-selected" style="top: 10%; left: 40%;">A3</div>
+                    <div class="plot-marker plot-occupied" style="top: 10%; left: 55%;">A4</div>
+                    <div class="plot-marker plot-pending" style="top: 10%; left: 70%;">A5</div>
+                    
+                    <div class="plot-marker plot-occupied" style="top: 35%; left: 10%;">B1</div>
+                    <div class="plot-marker plot-available" style="top: 35%; left: 25%;">B2</div>
+                    <div class="plot-marker plot-occupied" style="top: 35%; left: 40%;">B3</div>
+                    <div class="plot-marker plot-available" style="top: 35%; left: 55%;">B4</div>
+                    <div class="plot-marker plot-occupied" style="top: 35%; left: 70%;">B5</div>
+                    
+                    <div class="plot-marker plot-available" style="top: 60%; left: 10%;">C1</div>
+                    <div class="plot-marker plot-occupied" style="top: 60%; left: 25%;">C2</div>
+                    <div class="plot-marker plot-pending" style="top: 60%; left: 40%;">C3</div>
+                    <div class="plot-marker plot-occupied" style="top: 60%; left: 55%;">C4</div>
+                    <div class="plot-marker plot-available" style="top: 60%; left: 70%;">C5</div>
+                    
+                    <!-- 选中地块详情卡片 -->
+                    <div class="absolute bottom-4 right-4 bg-white rounded-xl p-5 shadow-xl border-2 border-green-500 w-72">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="text-xl font-bold text-gray-800">地块 A3</h3>
+                            <span class="status-badge status-available">空闲</span>
+                        </div>
+                        <div class="space-y-2 text-sm mb-4">
+                            <p class="text-gray-600"><span class="font-medium">面积：</span>15㎡</p>
+                            <p class="text-gray-600"><span class="font-medium">位置：</span>东区向阳排</p>
+                            <p class="text-gray-600"><span class="font-medium">土壤：</span>肥沃壤土</p>
+                            <p class="text-gray-600"><span class="font-medium">光照：</span>充足</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button class="flex-1 btn-primary text-sm py-2 justify-center"><i class="fas fa-edit"></i>编辑</button>
+                            <button class="flex-1 btn-secondary text-sm py-2 justify-center"><i class="fas fa-info-circle"></i>详情</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 列表视图（简化展示） -->
+                <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>地块编号</th>
+                                <th>面积</th>
+                                <th>状态</th>
+                                <th>认养人</th>
+                                <th>认养时间</th>
+                                <th>种植作物</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td class="font-medium">A1</td>
+                                <td>15㎡</td>
+                                <td><span class="status-badge status-occupied">已认养</span></td>
+                                <td><div class="flex items-center gap-2"><div class="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white text-xs font-bold">李</div><span>李大爷</span></div></td>
+                                <td>2026-03-01</td>
+                                <td>西红柿</td>
+                                <td><div class="flex gap-2"><button class="text-blue-600 hover:bg-blue-50 p-2 rounded-lg"><i class="fas fa-edit"></i></button><button class="text-red-600 hover:bg-red-50 p-2 rounded-lg"><i class="fas fa-undo"></i></button></div></td>
+                            </tr>
+                            <tr>
+                                <td class="font-medium">A3</td>
+                                <td>15㎡</td>
+                                <td><span class="status-badge status-available">空闲</span></td>
+                                <td>-</td>
+                                <td>-</td>
+                                <td>-</td>
+                                <td><div class="flex gap-2"><button class="text-blue-600 hover:bg-blue-50 p-2 rounded-lg"><i class="fas fa-edit"></i></button><button class="text-gray-400 cursor-not-allowed p-2 rounded-lg"><i class="fas fa-undo"></i></button></div></td>
+                            </tr>
+                            <tr>
+                                <td class="font-medium">A5</td>
+                                <td>12㎡</td>
+                                <td><span class="status-badge status-pending">审核中</span></td>
+                                <td><div class="flex items-center gap-2"><div class="w-8 h-8 rounded-full bg-green-500 flex items-center justify-center text-white text-xs font-bold">王</div><span>王阿姨</span></div></td>
+                                <td>申请中</td>
+                                <td>黄瓜（意向）</td>
+                                <td><div class="flex gap-2"><button class="text-green-600 hover:bg-green-50 p-2 rounded-lg"><i class="fas fa-check"></i></button><button class="text-red-600 hover:bg-red-50 p-2 rounded-lg"><i class="fas fa-times"></i></button></div></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= 活动管理 ================= -->
+    <div id="page-activity" class="page">
+        <!-- 侧边栏 (active 活动管理) -->
+        <div class="sidebar">
+            <div class="px-6 mb-8"><div class="flex items-center gap-3 mb-2"><div class="w-10 h-10 bg-white bg-opacity-20 rounded-lg flex items-center justify-center"><i class="fas fa-seedling text-xl"></i></div><span class="text-xl font-bold">种植平台</span></div><p class="text-xs text-green-200 px-1">管理后台</p></div>
+            <div class="sidebar-item" data-page="dashboard"><i class="fas fa-chart-line"></i><span>仪表盘</span></div>
+            <div class="sidebar-item" data-page="land"><i class="fas fa-map-marked-alt"></i><span>土地管理</span></div>
+            <div class="sidebar-item active" data-page="activity"><i class="fas fa-calendar-alt"></i><span>活动管理</span></div>
+            <div class="sidebar-item" data-page="audit"><i class="fas fa-check-circle"></i><span>内容审核</span></div>
+            <div class="sidebar-item" data-page="user"><i class="fas fa-users"></i><span>用户管理</span></div>
+            <div class="sidebar-item" data-page="points"><i class="fas fa-coins"></i><span>积分管理</span></div>
+            <div class="sidebar-item" data-page="tools"><i class="fas fa-tools"></i><span>共享设备</span></div>
+            <div class="sidebar-item" data-page="settings"><i class="fas fa-cog"></i><span>系统设置</span></div>
+        </div>
+        <!-- 主内容 -->
+        <div class="main-content">
+            <!-- 修改后的 header：仅标题和头像 -->
+            <div class="header">
+                <h1 class="text-2xl font-bold text-gray-800">活动管理</h1>
+                <div class="flex items-center gap-4">
+                    <div class="w-10 h-10 rounded-full bg-gradient-to-br from-green-500 to-green-600 flex items-center justify-center text-white font-bold">
+                        管
+                    </div>
+                </div>
+            </div>
+            
+            <div class="p-8">
+                <!-- 新增功能区域：搜索框 + 筛选下拉 + 新建活动按钮，采用 flex-wrap 布局 -->
+                <div class="flex flex-wrap items-center gap-4 mb-6">
+                    <div class="search-box flex-1 min-w-[250px]">
+                        <i class="fas fa-search"></i>
+                        <input type="text" class="form-input" placeholder="搜索活动...">
+                    </div>
+                    <select class="form-input w-40">
+                        <option>全部状态</option>
+                        <option>进行中</option>
+                        <option>已结束</option>
+                    </select>
+                    <div class="flex items-center gap-2 ml-auto">
+                        <button class="btn-primary">
+                            <i class="fas fa-plus"></i> 新建活动
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 活动列表（原样保留） -->
+                <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>活动标题</th>
+                                <th>时间</th>
+                                <th>地点</th>
+                                <th>报名情况</th>
+                                <th>状态</th>
+                                <th>积分奖励</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center text-green-600 text-xl">
+                                            <i class="fas fa-seedling"></i>
+                                        </div>
+                                        <div>
+                                            <p class="font-bold text-gray-800">春季蔬菜种植讲座</p>
+                                            <p class="text-xs text-gray-500">ID: ACT-2026-001</p>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>2026-03-15 14:00</td>
+                                <td>社区活动中心</td>
+                                <td>
+                                    <div class="flex items-center gap-2">
+                                        <div class="w-24 h-2 bg-gray-200 rounded-full overflow-hidden">
+                                            <div class="h-full bg-green-500" style="width: 90%"></div>
+                                        </div>
+                                        <span class="text-sm text-gray-600">45/50</span>
+                                    </div>
+                                </td>
+                                <td><span class="status-badge status-active">进行中</span></td>
+                                <td><span class="font-bold text-orange-600">+50</span></td>
+                                <td>
+                                    <div class="flex gap-2">
+                                        <button class="btn-secondary text-sm py-2 px-3">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        <button class="btn-secondary text-sm py-2 px-3">
+                                            <i class="fas fa-users"></i>
+                                            报名列表
+                                        </button>
+                                        <button class="btn-secondary text-sm py-2 px-3">
+                                            <i class="fas fa-qrcode"></i>
+                                            签到
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center text-blue-600 text-xl">
+                                            <i class="fas fa-tools"></i>
+                                        </div>
+                                        <div>
+                                            <p class="font-bold text-gray-800">园艺工具使用培训</p>
+                                            <p class="text-xs text-gray-500">ID: ACT-2026-002</p>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>2026-03-18 09:30</td>
+                                <td>工具房广场</td>
+                                <td>
+                                    <div class="flex items-center gap-2">
+                                        <div class="w-24 h-2 bg-gray-200 rounded-full overflow-hidden">
+                                            <div class="h-full bg-blue-500" style="width: 60%"></div>
+                                        </div>
+                                        <span class="text-sm text-gray-600">18/30</span>
+                                    </div>
+                                </td>
+                                <td><span class="status-badge status-active">报名中</span></td>
+                                <td><span class="font-bold text-orange-600">+30</span></td>
+                                <td>
+                                    <div class="flex gap-2">
+                                        <button class="btn-secondary text-sm py-2 px-3">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        <button class="btn-secondary text-sm py-2 px-3">
+                                            <i class="fas fa-users"></i>
+                                            报名列表
+                                        </button>
+                                        <button class="btn-secondary text-sm py-2 px-3">
+                                            <i class="fas fa-qrcode"></i>
+                                            签到
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-12 h-12 bg-gray-100 rounded-lg flex items-center justify-center text-gray-600 text-xl">
+                                            <i class="fas fa-users"></i>
+                                        </div>
+                                        <div>
+                                            <p class="font-bold text-gray-600">邻里种植经验分享会</p>
+                                            <p class="text-xs text-gray-500">ID: ACT-2026-000</p>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>2026-03-12 14:00</td>
+                                <td>社区花园</td>
+                                <td>
+                                    <span class="text-sm text-gray-500">50/50 已满员</span>
+                                </td>
+                                <td><span class="status-badge status-ended">已结束</span></td>
+                                <td><span class="font-bold text-gray-500">+50</span></td>
+                                <td>
+                                    <div class="flex gap-2">
+                                        <button class="btn-secondary text-sm py-2 px-3 opacity-50">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        <button class="btn-secondary text-sm py-2 px-3">
+                                            <i class="fas fa-users"></i>
+                                            报名列表
+                                        </button>
+                                        <button class="btn-secondary text-sm py-2 px-3">
+                                            <i class="fas fa-chart-bar"></i>
+                                            统计
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                
+                <!-- 分页 -->
+                <div class="flex items-center justify-between mt-6">
+                    <p class="text-sm text-gray-500">显示 1-3 条，共 12 条</p>
+                    <div class="flex gap-2">
+                        <button class="px-4 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50">上一页</button>
+                        <button class="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-medium">1</button>
+                        <button class="px-4 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50">2</button>
+                        <button class="px-4 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50">3</button>
+                        <button class="px-4 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50">下一页</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 新建活动弹窗（示意，保持不变） -->
+        <div class="modal-overlay" style="display: none;">
+            <div class="modal-content p-6">
+                <div class="flex items-center justify-between mb-6">
+                    <h2 class="text-xl font-bold text-gray-800">新建活动</h2>
+                    <button class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">活动标题</label>
+                        <input type="text" class="form-input" placeholder="请输入活动标题">
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">开始时间</label>
+                            <input type="datetime-local" class="form-input">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">结束时间</label>
+                            <input type="datetime-local" class="form-input">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">活动地点</label>
+                        <input type="text" class="form-input" placeholder="请输入活动地点">
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">人数上限</label>
+                            <input type="number" class="form-input" placeholder="50">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">积分奖励</label>
+                            <input type="number" class="form-input" placeholder="50">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">活动描述</label>
+                        <textarea class="form-input h-24 resize-none" placeholder="请输入活动描述..."></textarea>
+                    </div>
+                    <div class="flex gap-3 pt-4">
+                        <button class="flex-1 btn-secondary justify-center">取消</button>
+                        <button class="flex-1 btn-primary justify-center">创建活动</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= 内容审核 ================= -->
+    <div id="page-audit" class="page">
+    <!-- 侧边栏 (active 内容审核) -->
+        <div class="sidebar">
+            <div class="px-6 mb-8"><div class="flex items-center gap-3 mb-2"><div class="w-10 h-10 bg-white bg-opacity-20 rounded-lg flex items-center justify-center"><i class="fas fa-seedling text-xl"></i></div><span class="text-xl font-bold">种植平台</span></div><p class="text-xs text-green-200 px-1">管理后台</p></div>
+            <div class="sidebar-item" data-page="dashboard"><i class="fas fa-chart-line"></i><span>仪表盘</span></div>
+            <div class="sidebar-item" data-page="land"><i class="fas fa-map-marked-alt"></i><span>土地管理</span></div>
+            <div class="sidebar-item" data-page="activity"><i class="fas fa-calendar-alt"></i><span>活动管理</span></div>
+            <div class="sidebar-item active" data-page="audit"><i class="fas fa-check-circle"></i><span>内容审核</span></div>
+            <div class="sidebar-item" data-page="user"><i class="fas fa-users"></i><span>用户管理</span></div>
+            <div class="sidebar-item" data-page="points"><i class="fas fa-coins"></i><span>积分管理</span></div>
+            <div class="sidebar-item" data-page="tools"><i class="fas fa-tools"></i><span>共享设备</span></div>
+            <div class="sidebar-item" data-page="settings"><i class="fas fa-cog"></i><span>系统设置</span></div>
+        </div>
+        <!-- 主内容 -->
+        <div class="main-content">
+            <div class="header">
+                <h1 class="text-2xl font-bold text-gray-800">内容审核</h1>
+                <div class="flex items-center gap-4">
+                    <!-- 无操作按钮，仅头像 -->
+                    <div class="w-10 h-10 rounded-full bg-gradient-to-br from-green-500 to-green-600 flex items-center justify-center text-white font-bold">
+                        管
+                    </div>
+                </div>
+            </div>
+            
+            <div class="p-8">
+                <!-- Tab导航 + 搜索框（带底部线） -->
+                <div class="flex items-center justify-between border-b border-gray-200 pb-2 mb-6">
+                    <div class="tab-nav flex-1">
+                        <div class="tab-item active" data-tab="neighbor">
+                            邻里圈动态
+                            <span class="ml-2 px-2 py-0.5 bg-red-500 text-white text-xs rounded-full">3</span>
+                        </div>
+                        <div class="tab-item" data-tab="market">
+                            集市商品
+                            <span class="ml-2 px-2 py-0.5 bg-gray-400 text-white text-xs rounded-full">0</span>
+                        </div>
+                        <div class="tab-item" data-tab="task">
+                            互助任务
+                            <span class="ml-2 px-2 py-0.5 bg-gray-400 text-white text-xs rounded-full">0</span>
+                        </div>
+                        <div class="tab-item" data-tab="report">
+                            举报管理
+                            <span class="ml-2 px-2 py-0.5 bg-red-500 text-white text-xs rounded-full">1</span>
+                        </div>
+                    </div>
+                    <div class="search-box w-64">
+                        <i class="fas fa-search"></i>
+                        <input type="text" class="form-input" placeholder="搜索内容...">
+                    </div>
+                </div>
+
+                <!-- 内容列表容器 - 邻里圈动态 -->
+                <div class="space-y-4" id="neighbor-list">
+                    <!-- 待审核项1 - 王阿姨 -->
+                    <div class="bg-white rounded-xl p-6 border border-gray-200">
+                        <div class="flex items-start justify-between mb-4">
+                            <div class="flex items-center gap-4">
+                                <div class="w-12 h-12 rounded-full bg-blue-500 flex items-center justify-center text-white font-bold">王</div>
+                                <div>
+                                    <h3 class="font-bold text-gray-800 text-lg">王阿姨</h3>
+                                    <p class="text-sm text-gray-500">2026-03-15 10:30</p>
+                                </div>
+                            </div>
+                            <span class="px-3 py-1 bg-yellow-100 text-yellow-700 rounded-full text-sm font-medium">待审核</span>
+                        </div>
+                        <div class="bg-gray-50 rounded-lg p-4 mb-4">
+                            <p class="text-gray-800 text-base leading-relaxed">今天收获了一篮子新鲜的小番茄，个头虽然不大但是味道特别好！有想交换的朋友吗？😊</p>
+                            <div class="flex gap-2 mt-3">
+                                <div class="w-20 h-20 bg-red-100 rounded-lg flex items-center justify-center text-3xl">🍅</div>
+                                <div class="w-20 h-20 bg-green-100 rounded-lg flex items-center justify-center text-3xl">🌿</div>
+                                <div class="w-20 h-20 bg-yellow-100 rounded-lg flex items-center justify-center text-3xl">☀️</div>
+                            </div>
+                            <div class="flex gap-2 mt-3">
+                                <span class="px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm">#收获</span>
+                                <span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm">#交换</span>
+                            </div>
+                        </div>
+                        <div class="flex gap-3">
+                            <button class="btn-primary"><i class="fas fa-check"></i>通过</button>
+                            <button class="btn-danger"><i class="fas fa-times"></i>拒绝</button>
+                            <button class="btn-secondary ml-auto"><i class="fas fa-eye"></i>查看详情</button>
+                        </div>
+                    </div>
+                    <!-- 待审核项2 - 李大爷 -->
+                    <div class="bg-white rounded-xl p-6 border border-gray-200">
+                        <div class="flex items-start justify-between mb-4">
+                            <div class="flex items-center gap-4">
+                                <div class="w-12 h-12 rounded-full bg-green-500 flex items-center justify-center text-white font-bold">李</div>
+                                <div>
+                                    <h3 class="font-bold text-gray-800 text-lg">李大爷</h3>
+                                    <p class="text-sm text-gray-500">2026-03-15 09:15</p>
+                                </div>
+                            </div>
+                            <span class="px-3 py-1 bg-yellow-100 text-yellow-700 rounded-full text-sm font-medium">待审核</span>
+                        </div>
+                        <div class="bg-gray-50 rounded-lg p-4 mb-4">
+                            <p class="text-gray-800 text-base leading-relaxed">请教大家，我的黄瓜叶子发黄是什么原因？需要施肥吗？🤔</p>
+                            <div class="w-full h-48 bg-yellow-50 rounded-lg mt-3 flex items-center justify-center text-6xl">🥒</div>
+                            <div class="flex gap-2 mt-3">
+                                <span class="px-3 py-1 bg-orange-100 text-orange-700 rounded-full text-sm">#求助</span>
+                                <span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm">#黄瓜种植</span>
+                            </div>
+                        </div>
+                        <div class="flex gap-3">
+                            <button class="btn-primary"><i class="fas fa-check"></i>通过</button>
+                            <button class="btn-danger"><i class="fas fa-times"></i>拒绝</button>
+                            <button class="btn-secondary ml-auto"><i class="fas fa-eye"></i>查看详情</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 内容列表容器 - 集市商品 -->
+                <div class="space-y-4 hidden" id="market-list">
+                    <div class="bg-white rounded-xl p-6 border border-gray-200 text-center text-gray-500">
+                        暂无待审核集市商品
+                    </div>
+                </div>
+
+                <!-- 内容列表容器 - 互助任务 -->
+                <div class="space-y-4 hidden" id="task-list">
+                    <div class="bg-white rounded-xl p-6 border border-gray-200 text-center text-gray-500">
+                        暂无待审核互助任务
+                    </div>
+                </div>
+
+                <!-- 内容列表容器 - 举报管理 -->
+                <div class="space-y-4 hidden" id="report-list">
+                    <!-- 举报项 - 张师傅 -->
+                    <div class="bg-white rounded-xl p-6 border-2 border-red-200">
+                        <div class="flex items-center gap-2 mb-4 text-red-600">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            <span class="font-bold">被举报内容</span>
+                        </div>
+                        <div class="flex items-start justify-between mb-4">
+                            <div class="flex items-center gap-4">
+                                <div class="w-12 h-12 rounded-full bg-purple-500 flex items-center justify-center text-white font-bold">张</div>
+                                <div>
+                                    <h3 class="font-bold text-gray-800 text-lg">张师傅</h3>
+                                    <p class="text-sm text-gray-500">2026-03-14 16:20</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="px-3 py-1 bg-red-100 text-red-700 rounded-full text-sm font-medium">举报待处理</span>
+                            </div>
+                        </div>
+                        <div class="bg-gray-50 rounded-lg p-4 mb-4">
+                            <p class="text-gray-800 text-base leading-relaxed">社区发的有机肥料真不错，茄子长势喜人，预计下周可以收获了！</p>
+                        </div>
+                        <div class="bg-red-50 rounded-lg p-4 mb-4 border border-red-100">
+                            <p class="text-sm text-red-800 mb-2"><span class="font-bold">举报人：</span>匿名用户</p>
+                            <p class="text-sm text-red-700"><span class="font-bold">举报原因：</span>内容涉嫌广告推广</p>
+                        </div>
+                        <div class="flex gap-3">
+                            <button class="btn-danger"><i class="fas fa-trash-alt"></i>删除并警告</button>
+                            <button class="btn-secondary"><i class="fas fa-check"></i>忽略举报</button>
+                            <button class="btn-secondary ml-auto"><i class="fas fa-eye"></i>查看详情</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= 用户管理 ================= -->
+    <div id="page-user" class="page">
+        <!-- 侧边栏 (active 用户管理) -->
+        <div class="sidebar">
+            <div class="px-6 mb-8"><div class="flex items-center gap-3 mb-2"><div class="w-10 h-10 bg-white bg-opacity-20 rounded-lg flex items-center justify-center"><i class="fas fa-seedling text-xl"></i></div><span class="text-xl font-bold">种植平台</span></div><p class="text-xs text-green-200 px-1">管理后台</p></div>
+            <div class="sidebar-item" data-page="dashboard"><i class="fas fa-chart-line"></i><span>仪表盘</span></div>
+            <div class="sidebar-item" data-page="land"><i class="fas fa-map-marked-alt"></i><span>土地管理</span></div>
+            <div class="sidebar-item" data-page="activity"><i class="fas fa-calendar-alt"></i><span>活动管理</span></div>
+            <div class="sidebar-item" data-page="audit"><i class="fas fa-check-circle"></i><span>内容审核</span></div>
+            <div class="sidebar-item active" data-page="user"><i class="fas fa-users"></i><span>用户管理</span></div>
+            <div class="sidebar-item" data-page="points"><i class="fas fa-coins"></i><span>积分管理</span></div>
+            <div class="sidebar-item" data-page="tools"><i class="fas fa-tools"></i><span>共享设备</span></div>
+            <div class="sidebar-item" data-page="settings"><i class="fas fa-cog"></i><span>系统设置</span></div>
+        </div>
+        <!-- 主内容 -->
+        <div class="main-content">
+            <div class="header">
+                <h1 class="text-2xl font-bold text-gray-800">用户管理</h1>
+                <div class="flex items-center gap-4">
+                    <!-- 头像 -->
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-full bg-gradient-to-br from-green-500 to-green-600 flex items-center justify-center text-white font-bold">管</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="p-8">
+                <!-- 搜索筛选栏（含新增的导入和新增用户按钮） -->
+                <div class="flex flex-wrap items-center gap-4 mb-6">
+                    <div class="search-box flex-1 min-w-[200px]">
+                        <i class="fas fa-search"></i>
+                        <input type="text" class="form-input" placeholder="搜索昵称或手机号...">
+                    </div>
+                    <select class="form-input w-40">
+                        <option>全部状态</option>
+                        <option>正常</option>
+                        <option>禁用</option>
+                    </select>
+                    <select class="form-input w-40">
+                        <option>全部角色</option>
+                        <option>普通用户</option>
+                        <option>种植达人</option>
+                        <option>管理员</option>
+                    </select>
+                    <div class="flex items-center gap-2 ml-auto">
+                        <button class="btn-primary">
+                            <i class="fas fa-search"></i> 查询
+                        </button>
+                        <button class="btn-secondary">
+                            <i class="fas fa-upload"></i> 导入
+                        </button>
+                        <button class="btn-secondary">
+                            <i class="fas fa-download"></i> 导出
+                        </button>
+                        <button class="btn-primary">
+                            <i class="fas fa-plus"></i> 新增用户
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- 用户列表表格（原样保留） -->
+                <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>用户信息</th>
+                                <th>手机号</th>
+                                <th>注册时间</th>
+                                <th>积分余额</th>
+                                <th>认养地块</th>
+                                <th>状态</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>
+                                    <div class="flex items-center gap-3">
+                                        <div class="user-avatar">李</div>
+                                        <div>
+                                            <p class="font-bold text-gray-800">李大爷</p>
+                                            <p class="text-xs text-gray-500">ID: 10001</p>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>138****8888</td>
+                                <td>2026-01-15</td>
+                                <td class="font-bold text-orange-600">1,280</td>
+                                <td>2块</td>
+                                <td><span class="status-badge status-active">正常</span></td>
+                                <td>
+                                    <div class="flex gap-2">
+                                        <button class="btn-secondary text-sm py-2 px-3" onclick="showUserDetailModal()">
+                                            <i class="fas fa-eye"></i> 详情
+                                        </button>
+                                        <button class="btn-danger text-sm py-2 px-3">
+                                            <i class="fas fa-ban"></i> 禁用
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>
+                                    <div class="flex items-center gap-3">
+                                        <div class="user-avatar" style="background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);">王</div>
+                                        <div>
+                                            <p class="font-bold text-gray-800">王阿姨</p>
+                                            <p class="text-xs text-gray-500">ID: 10002</p>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>139****6666</td>
+                                <td>2026-01-20</td>
+                                <td class="font-bold text-orange-600">856</td>
+                                <td>1块</td>
+                                <td><span class="status-badge status-active">正常</span></td>
+                                <td>
+                                    <div class="flex gap-2">
+                                        <button class="btn-secondary text-sm py-2 px-3">
+                                            <i class="fas fa-eye"></i> 详情
+                                        </button>
+                                        <button class="btn-danger text-sm py-2 px-3">
+                                            <i class="fas fa-ban"></i> 禁用
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>
+                                    <div class="flex items-center gap-3">
+                                        <div class="user-avatar" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);">张</div>
+                                        <div>
+                                            <p class="font-bold text-gray-800">张师傅</p>
+                                            <p class="text-xs text-gray-500">ID: 10003</p>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>137****9999</td>
+                                <td>2026-02-01</td>
+                                <td class="font-bold text-orange-600">642</td>
+                                <td>3块</td>
+                                <td><span class="status-badge status-active">正常</span></td>
+                                <td>
+                                    <div class="flex gap-2">
+                                        <button class="btn-secondary text-sm py-2 px-3">
+                                            <i class="fas fa-eye"></i> 详情
+                                        </button>
+                                        <button class="btn-danger text-sm py-2 px-3">
+                                            <i class="fas fa-ban"></i> 禁用
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>
+                                    <div class="flex items-center gap-3">
+                                        <div class="user-avatar" style="background: linear-gradient(135deg, #6b7280 0%, #4b5563 100%);">刘</div>
+                                        <div>
+                                            <p class="font-bold text-gray-500">刘某某</p>
+                                            <p class="text-xs text-gray-500">ID: 10004</p>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>136****5555</td>
+                                <td>2026-02-10</td>
+                                <td class="font-bold text-gray-500">0</td>
+                                <td>0块</td>
+                                <td><span class="status-badge status-inactive">已禁用</span></td>
+                                <td>
+                                    <div class="flex gap-2">
+                                        <button class="btn-secondary text-sm py-2 px-3">
+                                            <i class="fas fa-eye"></i> 详情
+                                        </button>
+                                        <button class="btn-primary text-sm py-2 px-3">
+                                            <i class="fas fa-check-circle"></i> 启用
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                
+                <!-- 分页 -->
+                <div class="flex items-center justify-between mt-6">
+                    <p class="text-sm text-gray-500">显示 1-4 条，共 156 条</p>
+                    <div class="pagination">
+                        <button class="page-btn">上一页</button>
+                        <button class="page-btn active">1</button>
+                        <button class="page-btn">2</button>
+                        <button class="page-btn">3</button>
+                        <button class="page-btn">...</button>
+                        <button class="page-btn">39</button>
+                        <button class="page-btn">下一页</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 用户详情弹窗（原样保留） -->
+        <div id="userDetailModal" class="modal-overlay" style="display: none;">
+            <div class="modal-content modal-large">
+                <div class="p-6 border-b border-gray-200">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-xl font-bold text-gray-800">用户详情</h2>
+                        <button class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500" onclick="hideUserDetailModal()">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="p-6">
+                    <!-- 基本信息 -->
+                    <div class="flex items-start gap-6 mb-8">
+                        <div class="w-24 h-24 rounded-full bg-blue-500 flex items-center justify-center text-white text-3xl font-bold">李</div>
+                        <div class="flex-1">
+                            <h3 class="text-2xl font-bold text-gray-800 mb-2">李大爷</h3>
+                            <div class="grid grid-cols-3 gap-4 text-sm">
+                                <div><p class="text-gray-500">用户ID</p><p class="font-medium">10001</p></div>
+                                <div><p class="text-gray-500">手机号</p><p class="font-medium">138****8888</p></div>
+                                <div><p class="text-gray-500">注册时间</p><p class="font-medium">2026-01-15</p></div>
+                                <div><p class="text-gray-500">当前积分</p><p class="font-medium text-orange-600 text-lg">1,280</p></div>
+                                <div><p class="text-gray-500">认养地块</p><p class="font-medium">2块</p></div>
+                                <div><p class="text-gray-500">状态</p><span class="status-badge status-active">正常</span></div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Tab切换 -->
+                    <div class="tab-nav mb-6">
+                        <div class="tab-item active">认养地块</div>
+                        <div class="tab-item">积分明细</div>
+                        <div class="tab-item">发布历史</div>
+                        <div class="tab-item">活动参与</div>
+                    </div>
+                    
+                    <!-- 认养地块列表 -->
+                    <div class="bg-gray-50 rounded-xl p-4">
+                        <div class="space-y-3">
+                            <div class="bg-white rounded-lg p-4 flex items-center justify-between">
+                                <div class="flex items-center gap-4">
+                                    <div class="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center text-green-600 text-xl"><i class="fas fa-map-marker-alt"></i></div>
+                                    <div><p class="font-bold text-gray-800">地块 A3</p><p class="text-sm text-gray-500">15㎡ · 东区向阳排</p></div>
+                                </div>
+                                <div class="text-right"><p class="text-sm text-gray-500">认养时间</p><p class="font-medium">2026-03-01</p><p class="text-sm text-green-600 mt-1">种植：西红柿</p></div>
+                            </div>
+                            
+                            <div class="bg-white rounded-lg p-4 flex items-center justify-between">
+                                <div class="flex items-center gap-4">
+                                    <div class="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center text-blue-600 text-xl"><i class="fas fa-map-marker-alt"></i></div>
+                                    <div><p class="font-bold text-gray-800">地块 B2（审核中）</p><p class="text-sm text-gray-500">12㎡ · 西区半阴排</p></div>
+                                </div>
+                                <div class="text-right"><p class="text-sm text-gray-500">申请时间</p><p class="font-medium">2026-03-08</p><p class="text-sm text-orange-600 mt-1">意向：黄瓜</p></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="p-6 border-t border-gray-200 flex gap-3 justify-end">
+                    <button class="btn-secondary" onclick="hideUserDetailModal()">关闭</button>
+                    <button class="btn-primary">查看完整积分记录</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= 积分管理 ================= -->
+    <div id="page-points" class="page">
+        <!-- 侧边栏 (active 积分管理) -->
+        <div class="sidebar">
+            <div class="px-6 mb-8"><div class="flex items-center gap-3 mb-2"><div class="w-10 h-10 bg-white bg-opacity-20 rounded-lg flex items-center justify-center"><i class="fas fa-seedling text-xl"></i></div><span class="text-xl font-bold">种植平台</span></div><p class="text-xs text-green-200 px-1">管理后台</p></div>
+            <div class="sidebar-item" data-page="dashboard"><i class="fas fa-chart-line"></i><span>仪表盘</span></div>
+            <div class="sidebar-item" data-page="land"><i class="fas fa-map-marked-alt"></i><span>土地管理</span></div>
+            <div class="sidebar-item" data-page="activity"><i class="fas fa-calendar-alt"></i><span>活动管理</span></div>
+            <div class="sidebar-item" data-page="audit"><i class="fas fa-check-circle"></i><span>内容审核</span></div>
+            <div class="sidebar-item" data-page="user"><i class="fas fa-users"></i><span>用户管理</span></div>
+            <div class="sidebar-item active" data-page="points"><i class="fas fa-coins"></i><span>积分管理</span></div>
+            <div class="sidebar-item" data-page="tools"><i class="fas fa-tools"></i><span>共享设备</span></div>
+            <div class="sidebar-item" data-page="settings"><i class="fas fa-cog"></i><span>系统设置</span></div>
+        </div>
+        <!-- 主内容 -->
+        <div class="main-content">
+            <div class="header">
+                <h1 class="text-2xl font-bold text-gray-800">积分管理</h1>
+                <div class="flex items-center gap-4">
+                    <div class="w-10 h-10 rounded-full bg-gradient-to-br from-green-500 to-green-600 flex items-center justify-center text-white font-bold">
+                        管
+                    </div>
+                </div>
+            </div>
+            
+            <div class="p-8">
+                <!-- 左侧Tab + 右侧内容 -->
+                <div class="flex gap-6">
+                    <!-- 左侧Tab -->
+                    <div class="vertical-tabs">
+                        <div class="vertical-tab active">
+                            <i class="fas fa-list-alt"></i>
+                            积分明细
+                        </div>
+                        <div class="vertical-tab">
+                            <i class="fas fa-box"></i>
+                            商品管理
+                        </div>
+                        <div class="vertical-tab">
+                            <i class="fas fa-shopping-cart"></i>
+                            兑换订单
+                        </div>
+                    </div>
+                    
+                    <!-- 右侧内容 - 积分明细 -->
+                    <div class="flex-1">
+                        <!-- 搜索栏（新增导入按钮） -->
+                        <div class="flex flex-wrap items-center gap-4 mb-6">
+                            <div class="search-box flex-1 min-w-[200px]">
+                                <i class="fas fa-search"></i>
+                                <input type="text" class="form-input" placeholder="李大爷">
+                            </div>
+                            <div class="flex items-center gap-2 ml-auto">
+                                <button class="btn-primary">
+                                    <i class="fas fa-search"></i> 查询
+                                </button>
+                                <button class="btn-secondary">
+                                    <i class="fas fa-upload"></i> 导入
+                                </button>
+                                <button class="btn-secondary">
+                                    <i class="fas fa-download"></i> 导出
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <!-- 用户信息卡片 -->
+                        <div class="bg-white rounded-xl p-6 border border-gray-200 mb-6">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center gap-4">
+                                    <div class="w-16 h-16 rounded-full bg-blue-500 flex items-center justify-center text-white text-2xl font-bold">
+                                        李
+                                    </div>
+                                    <div>
+                                        <h3 class="text-xl font-bold text-gray-800">李大爷</h3>
+                                        <p class="text-gray-500">手机号：138****8888</p>
+                                        <p class="text-gray-500">注册时间：2026-01-15</p>
+                                    </div>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-gray-500 text-sm mb-1">当前积分余额</p>
+                                    <p class="text-4xl font-bold text-orange-600">1,280</p>
+                                    <button class="btn-warning mt-2 text-sm" onclick="showAdjustModal()">
+                                        <i class="fas fa-edit"></i>
+                                        手动调整
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- 积分明细表格 -->
+                        <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>时间</th>
+                                        <th>类型</th>
+                                        <th>行为/订单</th>
+                                        <th>积分变化</th>
+                                        <th>余额</th>
+                                        <th>操作人</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>2026-03-15 10:30:25</td>
+                                        <td><span class="status-badge status-active">收入</span></td>
+                                        <td>完成互助任务-帮忙浇水</td>
+                                        <td class="text-green-600 font-bold">+20</td>
+                                        <td>1,280</td>
+                                        <td>系统</td>
+                                    </tr>
+                                    <tr>
+                                        <td>2026-03-15 08:00:00</td>
+                                        <td><span class="status-badge status-active">收入</span></td>
+                                        <td>每日签到</td>
+                                        <td class="text-green-600 font-bold">+10</td>
+                                        <td>1,260</td>
+                                        <td>系统</td>
+                                    </tr>
+                                    <tr>
+                                        <td>2026-03-14 16:20:15</td>
+                                        <td><span class="status-badge status-inactive">支出</span></td>
+                                        <td>兑换商品-有机番茄种子</td>
+                                        <td class="text-red-600 font-bold">-50</td>
+                                        <td>1,250</td>
+                                        <td>系统</td>
+                                    </tr>
+                                    <tr>
+                                        <td>2026-03-14 14:15:30</td>
+                                        <td><span class="status-badge status-inactive">支出</span></td>
+                                        <td>发布求助-帮忙采摘茄子</td>
+                                        <td class="text-red-600 font-bold">-30</td>
+                                        <td>1,300</td>
+                                        <td>系统</td>
+                                    </tr>
+                                    <tr>
+                                        <td>2026-03-14 09:30:00</td>
+                                        <td><span class="status-badge status-active">收入</span></td>
+                                        <td>管理员手动调整-活动补偿</td>
+                                        <td class="text-green-600 font-bold">+100</td>
+                                        <td>1,330</td>
+                                        <td>管理员</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        
+                        <!-- 分页 -->
+                        <div class="flex items-center justify-between mt-6">
+                            <p class="text-sm text-gray-500">显示 1-5 条，共 28 条</p>
+                            <div class="pagination">
+                                <button class="page-btn">上一页</button>
+                                <button class="page-btn active">1</button>
+                                <button class="page-btn">2</button>
+                                <button class="page-btn">3</button>
+                                <button class="page-btn">...</button>
+                                <button class="page-btn">6</button>
+                                <button class="page-btn">下一页</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 手动调整积分弹窗 -->
+        <div id="adjustModal" class="modal-overlay" style="display: none;">
+            <div class="modal-content">
+                <div class="p-6 border-b border-gray-200">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-xl font-bold text-gray-800">手动调整积分</h2>
+                        <button class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500" onclick="hideAdjustModal()">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="p-6 space-y-4">
+                    <div class="bg-gray-50 rounded-lg p-4">
+                        <p class="text-sm text-gray-600">当前用户：<span class="font-bold text-gray-800">李大爷</span></p>
+                        <p class="text-sm text-gray-600 mt-1">当前余额：<span class="font-bold text-orange-600 text-lg">1,280</span></p>
+                    </div>
+                    
+                    <div>
+                        <label class="form-label">调整类型</label>
+                        <div class="flex gap-4">
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="radio" name="adjustType" class="w-4 h-4 text-green-600" checked>
+                                <span>增加积分</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="radio" name="adjustType" class="w-4 h-4 text-red-600">
+                                <span>扣除积分</span>
+                            </label>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <label class="form-label">调整数值</label>
+                        <input type="number" class="form-input" placeholder="请输入积分数量">
+                    </div>
+                    
+                    <div>
+                        <label class="form-label">调整原因</label>
+                        <textarea class="form-input h-24 resize-none" placeholder="请输入调整原因，如：活动补偿、纠错等..."></textarea>
+                    </div>
+                </div>
+                <div class="p-6 border-t border-gray-200 flex gap-3 justify-end">
+                    <button class="btn-secondary" onclick="hideAdjustModal()">取消</button>
+                    <button class="btn-primary">确认调整</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= 共享设备 ================= -->
+    <div id="page-tools" class="page">
+        <!-- 侧边栏 (active 共享设备) -->
+        <div class="sidebar">
+            <div class="px-6 mb-8"><div class="flex items-center gap-3 mb-2"><div class="w-10 h-10 bg-white bg-opacity-20 rounded-lg flex items-center justify-center"><i class="fas fa-seedling text-xl"></i></div><span class="text-xl font-bold">种植平台</span></div><p class="text-xs text-green-200 px-1">管理后台</p></div>
+            <div class="sidebar-item" data-page="dashboard"><i class="fas fa-chart-line"></i><span>仪表盘</span></div>
+            <div class="sidebar-item" data-page="land"><i class="fas fa-map-marked-alt"></i><span>土地管理</span></div>
+            <div class="sidebar-item" data-page="activity"><i class="fas fa-calendar-alt"></i><span>活动管理</span></div>
+            <div class="sidebar-item" data-page="audit"><i class="fas fa-check-circle"></i><span>内容审核</span></div>
+            <div class="sidebar-item" data-page="user"><i class="fas fa-users"></i><span>用户管理</span></div>
+            <div class="sidebar-item" data-page="points"><i class="fas fa-coins"></i><span>积分管理</span></div>
+            <div class="sidebar-item  active" data-page="tools"><i class="fas fa-tools"></i><span>共享设备</span></div>
+            <div class="sidebar-item" data-page="settings"><i class="fas fa-cog"></i><span>系统设置</span></div>
+        </div>
+        <!-- 主内容 -->
+        <div class="main-content">
+            <div class="header">
+                <h1 class="text-2xl font-bold text-gray-800">共享设备管理</h1>
+                <div class="flex items-center gap-4">
+                    <div class="w-10 h-10 rounded-full bg-gradient-to-br from-green-500 to-green-600 flex items-center justify-center text-white font-bold">管</div>
+                </div>
+            </div>
+
+            <div class="p-8">
+                <!-- Tab切换 -->
+                <div class="tab-nav mb-6">
+                    <div class="tab-item active" data-tab="tools">
+                        <i class="fas fa-tools"></i> 工具管理
+                    </div>
+                    <div class="tab-item" data-tab="trucks">
+                        <i class="fas fa-truck"></i> 小车管理
+                    </div>
+                </div>
+
+                <!-- 工具管理内容容器 -->
+                <div id="tools-content">
+                    <div class="flex gap-4 mb-6">
+                        <div class="search-box flex-1 max-w-md">
+                            <i class="fas fa-search"></i>
+                            <input type="text" class="form-input" placeholder="搜索工具名称...">
+                        </div>
+                        <button class="btn-primary"><i class="fas fa-plus"></i> 新增工具</button>
+                    </div>
+
+                    <!-- 工具列表 -->
+                    <div class="bg-white rounded-xl border border-gray-200 overflow-hidden mb-8">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>工具信息</th>
+                                    <th>总库存</th>
+                                    <th>当前剩余</th>
+                                    <th>在借数量</th>
+                                    <th>使用率</th>
+                                    <th>操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>
+                                        <div class="flex items-center gap-3">
+                                            <div class="product-thumb">⛏️</div>
+                                            <div>
+                                                <p class="font-bold text-gray-800">大号铁锹</p>
+                                                <p class="text-xs text-gray-500">ID: T001</p>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>10</td>
+                                    <td class="font-bold text-green-600">5</td>
+                                    <td class="font-bold text-blue-600">5</td>
+                                    <td>
+                                        <div class="w-24 h-2 bg-gray-200 rounded-full overflow-hidden">
+                                            <div class="h-full bg-blue-500" style="width: 50%"></div>
+                                        </div>
+                                        <span class="text-xs text-gray-500 mt-1">50%</span>
+                                    </td>
+                                    <td>
+                                        <button class="btn-secondary text-sm py-2 px-3" onclick="showBorrowRecordModal()">
+                                            <i class="fas fa-history"></i> 借用记录
+                                        </button>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td>
+                                        <div class="flex items-center gap-3">
+                                            <div class="product-thumb">🪓</div>
+                                            <div>
+                                                <p class="font-bold text-gray-800">园艺锄头</p>
+                                                <p class="text-xs text-gray-500">ID: T002</p>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>8</td>
+                                    <td class="font-bold text-orange-600">2</td>
+                                    <td class="font-bold text-blue-600">6</td>
+                                    <td>
+                                        <div class="w-24 h-2 bg-gray-200 rounded-full overflow-hidden">
+                                            <div class="h-full bg-orange-500" style="width: 75%"></div>
+                                        </div>
+                                        <span class="text-xs text-gray-500 mt-1">75%</span>
+                                    </td>
+                                    <td>
+                                        <button class="btn-secondary text-sm py-2 px-3">
+                                            <i class="fas fa-history"></i> 借用记录
+                                        </button>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td>
+                                        <div class="flex items-center gap-3">
+                                            <div class="product-thumb">🚿</div>
+                                            <div>
+                                                <p class="font-bold text-gray-800">浇水壶</p>
+                                                <p class="text-xs text-gray-500">ID: T003</p>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>15</td>
+                                    <td class="font-bold text-green-600">8</td>
+                                    <td class="font-bold text-blue-600">7</td>
+                                    <td>
+                                        <div class="w-24 h-2 bg-gray-200 rounded-full overflow-hidden">
+                                            <div class="h-full bg-blue-500" style="width: 47%"></div>
+                                        </div>
+                                        <span class="text-xs text-gray-500 mt-1">47%</span>
+                                    </td>
+                                    <td>
+                                        <button class="btn-secondary text-sm py-2 px-3">
+                                            <i class="fas fa-history"></i> 借用记录
+                                        </button>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td>
+                                        <div class="flex items-center gap-3">
+                                            <div class="product-thumb grayscale">✂️</div>
+                                            <div>
+                                                <p class="font-bold text-gray-800">修枝剪</p>
+                                                <p class="text-xs text-gray-500">ID: T004</p>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>5</td>
+                                    <td class="font-bold text-red-600">0</td>
+                                    <td class="font-bold text-blue-600">5</td>
+                                    <td>
+                                        <div class="w-24 h-2 bg-gray-200 rounded-full overflow-hidden">
+                                            <div class="h-full bg-red-500" style="width: 100%"></div>
+                                        </div>
+                                        <span class="text-xs text-gray-500 mt-1">100%</span>
+                                    </td>
+                                    <td>
+                                        <button class="btn-secondary text-sm py-2 px-3">
+                                            <i class="fas fa-history"></i> 借用记录
+                                        </button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 小车管理内容容器（默认隐藏） -->
+                <div id="trucks-content" class="hidden">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-lg font-bold text-gray-800">小车状态概览</h2>
+                        <button class="text-green-600 font-medium">进入小车管理 ></button>
+                    </div>
+                    <div class="grid grid-cols-3 gap-6">
+                        <!-- 小车1 -->
+                        <div class="bg-white rounded-xl p-6 border border-gray-200 relative overflow-hidden">
+                            <div class="flex items-center justify-between mb-4">
+                                <h3 class="text-lg font-bold text-gray-800">小车 01</h3>
+                                <span class="status-badge status-active">空闲中</span>
+                            </div>
+                            <div class="flex items-center gap-4 mb-4">
+                                <div class="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center text-green-600 text-2xl"><i class="fas fa-truck"></i></div>
+                                <div>
+                                    <p class="text-sm text-gray-500">当前位置</p>
+                                    <p class="font-bold text-gray-800">服务站</p>
+                                    <p class="text-sm text-green-600 mt-1">电量 85%</p>
+                                </div>
+                            </div>
+                            <button class="w-full btn-secondary justify-center text-sm">查看调度记录</button>
+                        </div>
+            
+                        <!-- 小车2 -->
+                        <div class="bg-white rounded-xl p-6 border border-gray-200 relative overflow-hidden">
+                            <div class="absolute top-0 right-0 w-32 h-32 bg-orange-100 rounded-full -mr-16 -mt-16 opacity-50"></div>
+                            <div class="flex items-center justify-between mb-4 relative z-10">
+                                <h3 class="text-lg font-bold text-gray-800">小车 02</h3>
+                                <span class="status-badge status-pending">工作中</span>
+                            </div>
+                            <div class="flex items-center gap-4 mb-4 relative z-10">
+                                <div class="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center text-orange-600 text-2xl"><i class="fas fa-truck"></i></div>
+                                <div>
+                                    <p class="text-sm text-gray-500">当前位置</p>
+                                    <p class="font-bold text-gray-800">东区12号地块</p>
+                                    <p class="text-sm text-orange-600 mt-1">电量 62%</p>
+                                </div>
+                            </div>
+                            <button class="w-full btn-secondary justify-center text-sm">查看调度记录</button>
+                        </div>
+            
+                        <!-- 小车3 -->
+                        <div class="bg-white rounded-xl p-6 border border-gray-200 relative overflow-hidden">
+                            <div class="flex items-center justify-between mb-4">
+                                <h3 class="text-lg font-bold text-gray-800">小车 03</h3>
+                                <span class="status-badge status-inactive">充电中</span>
+                            </div>
+                            <div class="flex items-center gap-4 mb-4">
+                                <div class="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center text-gray-600 text-2xl"><i class="fas fa-truck"></i></div>
+                                <div>
+                                    <p class="text-sm text-gray-500">当前位置</p>
+                                    <p class="font-bold text-gray-800">服务站</p>
+                                    <p class="text-sm text-gray-600 mt-1">电量 15%</p>
+                                </div>
+                            </div>
+                            <button class="w-full btn-secondary justify-center text-sm">查看调度记录</button>
+                        </div>
+                    </div>
+                </div>
+            </div> <!-- 结束 p-8 -->
+
+            <!-- 借用记录弹窗（保持在 main-content 内部） -->
+            <div id="borrowRecordModal" class="modal-overlay" style="display: none;">
+                <div class="modal-content modal-large">
+                    <div class="p-6 border-b border-gray-200">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                <div class="product-thumb">⛏️</div>
+                                <div>
+                                    <h2 class="text-xl font-bold text-gray-800">大号铁锹 - 借用记录</h2>
+                                    <p class="text-sm text-gray-500">总库存: 10 | 当前剩余: 5 | 在借: 5</p>
+                                </div>
+                            </div>
+                            <button class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500" onclick="hideBorrowRecordModal()">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="p-6">
+                        <div class="flex gap-4 mb-4">
+                            <select class="form-input w-40">
+                                <option>全部状态</option>
+                                <option>借用中</option>
+                                <option>已归还</option>
+                                <option>逾期</option>
+                            </select>
+                            <button class="btn-secondary text-sm"><i class="fas fa-filter"></i> 筛选</button>
+                        </div>
+                        <div class="bg-gray-50 rounded-xl overflow-hidden">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>借用人</th>
+                                        <th>借用时间</th>
+                                        <th>预计归还</th>
+                                        <th>实际归还</th>
+                                        <th>状态</th>
+                                        <th>操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td><div class="flex items-center gap-2"><div class="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white text-xs font-bold">李</div><span>李大爷</span></div></td>
+                                        <td>2026-03-15 09:30</td>
+                                        <td>2026-03-15 18:00</td>
+                                        <td>-</td>
+                                        <td><span class="status-badge status-active">借用中</span></td>
+                                        <td><button class="btn-primary text-sm py-1 px-3">标记归还</button></td>
+                                    </tr>
+                                    <tr>
+                                        <td><div class="flex items-center gap-2"><div class="w-8 h-8 rounded-full bg-green-500 flex items-center justify-center text-white text-xs font-bold">王</div><span>王阿姨</span></div></td>
+                                        <td>2026-03-14 14:00</td>
+                                        <td>2026-03-14 18:00</td>
+                                        <td>2026-03-14 17:30</td>
+                                        <td><span class="status-badge status-completed">已归还</span></td>
+                                        <td>-</td>
+                                    </tr>
+                                    <tr>
+                                        <td><div class="flex items-center gap-2"><div class="w-8 h-8 rounded-full bg-orange-500 flex items-center justify-center text-white text-xs font-bold">张</div><span>张师傅</span></div></td>
+                                        <td>2026-03-13 10:00</td>
+                                        <td>2026-03-13 18:00</td>
+                                        <td>-</td>
+                                        <td><span class="status-badge status-inactive">已逾期</span></td>
+                                        <td><button class="btn-warning text-sm py-1 px-3">催还通知</button></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="p-6 border-t border-gray-200 flex gap-3 justify-end">
+                        <button class="btn-secondary" onclick="hideBorrowRecordModal()">关闭</button>
+                        <button class="btn-primary">导出记录</button>
+                    </div>
+                </div>
+            </div>
+        </div> <!-- 结束 main-content -->
+    </div> <!-- 结束 page-tools -->
+
+    <!-- ================= 系统设置 ================= -->
+    <div id="page-settings" class="page">
+        <!-- 侧边栏 (active 系统设置) -->
+        <div class="sidebar">
+            <div class="px-6 mb-8">
+                <div class="flex items-center gap-3 mb-2">
+                    <div class="w-10 h-10 bg-white bg-opacity-20 rounded-lg flex items-center justify-center"><i class="fas fa-seedling text-xl"></i></div>
+                    <span class="text-xl font-bold">种植平台</span>
+                </div>
+                <p class="text-xs text-green-200 px-1">管理后台</p>
+            </div>
+            <div class="sidebar-item" data-page="dashboard"><i class="fas fa-chart-line"></i><span>仪表盘</span></div>
+            <div class="sidebar-item" data-page="land"><i class="fas fa-map-marked-alt"></i><span>土地管理</span></div>
+            <div class="sidebar-item" data-page="activity"><i class="fas fa-calendar-alt"></i><span>活动管理</span></div>
+            <div class="sidebar-item" data-page="audit"><i class="fas fa-check-circle"></i><span>内容审核</span></div>
+            <div class="sidebar-item" data-page="user"><i class="fas fa-users"></i><span>用户管理</span></div>
+            <div class="sidebar-item" data-page="points"><i class="fas fa-coins"></i><span>积分管理</span></div>
+            <div class="sidebar-item" data-page="tools"><i class="fas fa-tools"></i><span>共享设备</span></div>
+            <div class="sidebar-item active" data-page="settings"><i class="fas fa-cog"></i><span>系统设置</span></div>
+        </div>
+
+        <!-- 主内容 -->
+        <div class="main-content">
+            <div class="header">
+                <h1 class="text-2xl font-bold text-gray-800">系统设置</h1>
+                <div class="flex items-center gap-4">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-full bg-gradient-to-br from-green-500 to-green-600 flex items-center justify-center text-white font-bold">管</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-8">
+                <!-- 左侧Tab + 右侧内容 -->
+                <div class="flex gap-6">
+                    <!-- 左侧垂直选项卡 -->
+                    <div class="vertical-tabs">
+                        <div class="vertical-tab active" data-tab="points"><i class="fas fa-coins"></i> 积分规则</div>
+                        <div class="vertical-tab" data-tab="announcement"><i class="fas fa-bullhorn"></i> 公告管理</div>
+                        <div class="vertical-tab" data-tab="permission"><i class="fas fa-user-shield"></i> 权限管理</div>
+                        <div class="vertical-tab" data-tab="log"><i class="fas fa-clipboard-list"></i> 操作日志</div>
+                    </div>
+
+                    <!-- 右侧内容区域 -->
+                    <div class="flex-1">
+                        <!-- 积分规则内容（默认显示） -->
+                        <div id="points-content">
+                            <div class="flex items-center justify-between mb-6">
+                                <h2 class="text-lg font-bold text-gray-800">积分规则配置</h2>
+                                <button class="btn-primary"><i class="fas fa-plus"></i> 新增规则</button>
+                            </div>
+
+                            <!-- 规则列表 -->
+                            <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>规则ID</th>
+                                            <th>行为描述</th>
+                                            <th>积分值</th>
+                                            <th>每日上限</th>
+                                            <th>状态</th>
+                                            <th>操作</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr>
+                                            <td>R001</td>
+                                            <td><div class="flex items-center gap-2"><i class="fas fa-calendar-check text-blue-500"></i><span class="font-medium">每日签到</span></div></td>
+                                            <td class="font-bold text-green-600 text-lg">+10</td>
+                                            <td>1次/天</td>
+                                            <td><span class="status-badge status-active">启用</span></td>
+                                            <td><button class="text-blue-600 hover:bg-blue-50 p-2 rounded-lg"><i class="fas fa-edit"></i></button></td>
+                                        </tr>
+                                        <tr>
+                                            <td>R002</td>
+                                            <td><div class="flex items-center gap-2"><i class="fas fa-users text-green-500"></i><span class="font-medium">参加活动</span></div></td>
+                                            <td class="font-bold text-green-600 text-lg">+50</td>
+                                            <td>无上限</td>
+                                            <td><span class="status-badge status-active">启用</span></td>
+                                            <td><button class="text-blue-600 hover:bg-blue-50 p-2 rounded-lg"><i class="fas fa-edit"></i></button></td>
+                                        </tr>
+                                        <tr>
+                                            <td>R003</td>
+                                            <td><div class="flex items-center gap-2"><i class="fas fa-hand-holding-heart text-orange-500"></i><span class="font-medium">完成互助任务</span></div></td>
+                                            <td class="font-bold text-green-600 text-lg">+20</td>
+                                            <td>5次/天</td>
+                                            <td><span class="status-badge status-active">启用</span></td>
+                                            <td><button class="text-blue-600 hover:bg-blue-50 p-2 rounded-lg"><i class="fas fa-edit"></i></button></td>
+                                        </tr>
+                                        <tr>
+                                            <td>R004</td>
+                                            <td><div class="flex items-center gap-2"><i class="fas fa-share-alt text-purple-500"></i><span class="font-medium">分享种植日记</span></div></td>
+                                            <td class="font-bold text-green-600 text-lg">+5</td>
+                                            <td>3次/天</td>
+                                            <td><span class="status-badge status-inactive">禁用</span></td>
+                                            <td><button class="text-blue-600 hover:bg-blue-50 p-2 rounded-lg"><i class="fas fa-edit"></i></button></td>
+                                        </tr>
+                                        <tr>
+                                            <td>R005</td>
+                                            <td><div class="flex items-center gap-2"><i class="fas fa-award text-yellow-500"></i><span class="font-medium">获得本周之星</span></div></td>
+                                            <td class="font-bold text-green-600 text-lg">+100</td>
+                                            <td>1次/周</td>
+                                            <td><span class="status-badge status-active">启用</span></td>
+                                            <td><button class="text-blue-600 hover:bg-blue-50 p-2 rounded-lg"><i class="fas fa-edit"></i></button></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <!-- 规则说明 -->
+                            <div class="mt-6 bg-blue-50 rounded-xl p-5 border border-blue-200">
+                                <h3 class="font-bold text-blue-800 mb-2 flex items-center gap-2">
+                                    <i class="fas fa-info-circle"></i> 规则说明
+                                </h3>
+                                <ul class="text-blue-700 text-sm space-y-1">
+                                    <li>• 积分规则修改后即时生效</li>
+                                    <li>• 历史积分记录不受规则修改影响</li>
+                                    <li>• 建议提前通知用户重大规则变更</li>
+                                </ul>
+                            </div>
+                        </div>
+
+                        <!-- 公告管理内容（默认隐藏） -->
+                        <div id="announcement-content" class="hidden">
+                            <div class="flex items-center justify-between mb-6">
+                                <h2 class="text-lg font-bold text-gray-800">公告管理</h2>
+                                <button class="btn-primary"><i class="fas fa-plus"></i> 新建公告</button>
+                            </div>
+                            <div class="space-y-4">
+                                <div class="bg-white rounded-xl p-6 border-2 border-green-200 relative">
+                                    <div class="absolute top-4 right-4 flex gap-2">
+                                        <button class="text-gray-400 hover:text-blue-600 p-2"><i class="fas fa-edit"></i></button>
+                                        <button class="text-gray-400 hover:text-red-600 p-2"><i class="fas fa-trash-alt"></i></button>
+                                    </div>
+                                    <div class="flex items-center gap-3 mb-3">
+                                        <span class="px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm font-bold">置顶</span>
+                                        <span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm">系统通知</span>
+                                        <span class="text-gray-400 text-sm">2026-03-15 10:00</span>
+                                    </div>
+                                    <h3 class="text-xl font-bold text-gray-800 mb-2">春季种植活动预告</h3>
+                                    <p class="text-gray-600 mb-4 line-clamp-2">本周六上午9点，社区将举办春季蔬菜种植讲座，邀请专家讲解种植技巧，欢迎广大居民参加。现场还将发放免费种子包...</p>
+                                    <div class="flex items-center gap-4 text-sm text-gray-500">
+                                        <span><i class="fas fa-eye mr-1"></i> 234 次浏览</span>
+                                        <span><i class="fas fa-user mr-1"></i> 管理员发布</span>
+                                        <button class="text-green-600 font-medium ml-auto"><i class="fas fa-eye mr-1"></i>预览</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 权限管理内容（默认隐藏） -->
+                        <div id="permission-content" class="hidden">
+                            <div class="bg-white rounded-xl p-6 border border-gray-200 text-center text-gray-500">权限管理内容待完善</div>
+                        </div>
+
+                        <!-- 操作日志内容（默认隐藏） -->
+                        <div id="log-content" class="hidden">
+                            <div class="bg-white rounded-xl p-6 border border-gray-200 text-center text-gray-500">操作日志内容待完善</div>
+                        </div>
+                    </div> <!-- 结束 flex-1 -->
+                </div> <!-- 结束 flex gap-6 -->
+
+                <!-- 新增/编辑规则弹窗 -->
+                <div class="modal-overlay" style="display: none;">
+                    <div class="modal-content">
+                        <div class="p-6 border-b border-gray-200">
+                            <h2 class="text-xl font-bold text-gray-800">新增积分规则</h2>
+                        </div>
+                        <div class="p-6 space-y-4">
+                            <div>
+                                <label class="form-label">规则名称</label>
+                                <input type="text" class="form-input" placeholder="例如：每日签到">
+                            </div>
+                            <div>
+                                <label class="form-label">行为描述</label>
+                                <textarea class="form-input h-20 resize-none" placeholder="详细描述触发该规则的行为..."></textarea>
+                            </div>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label class="form-label">积分值</label>
+                                    <input type="number" class="form-input" placeholder="+10">
+                                </div>
+                                <div>
+                                    <label class="form-label">每日上限</label>
+                                    <input type="text" class="form-input" placeholder="1次/天 或 无上限">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="form-label">状态</label>
+                                <div class="flex gap-4">
+                                    <label class="flex items-center gap-2 cursor-pointer">
+                                        <input type="radio" name="status" class="w-4 h-4 text-green-600" checked> <span>启用</span>
+                                    </label>
+                                    <label class="flex items-center gap-2 cursor-pointer">
+                                        <input type="radio" name="status" class="w-4 h-4 text-gray-400"> <span>禁用</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="p-6 border-t border-gray-200 flex gap-3 justify-end">
+                            <button class="btn-secondary">取消</button>
+                            <button class="btn-primary">保存规则</button>
+                        </div>
+                    </div>
+                </div>
+            </div> <!-- 结束 p-8 -->
+        </div> <!-- 结束 main-content -->
+    </div> <!-- 结束 page-settings -->
+
+</div> <!-- 结束 app-container -->
+
+<script>
+    (function() {
+        // 登录跳转
+        document.getElementById('loginBtn')?.addEventListener('click', function(e) {
+            e.preventDefault();
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.getElementById('page-dashboard').classList.add('active');
+        });
+
+        // 侧边栏点击跳转 (事件委托)
+        document.addEventListener('click', function(e) {
+            const item = e.target.closest('.sidebar-item');
+            if (!item) return;
+            const page = item.dataset.page;
+            if (!page) return;
+            const targetId = 'page-' + page;
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            const target = document.getElementById(targetId);
+            if (target) target.classList.add('active');
+        });
+
+        // 弹窗控制函数 (挂载到window)
+        window.showAdjustModal = function() { document.getElementById('adjustModal').style.display = 'flex'; };
+        window.hideAdjustModal = function() { document.getElementById('adjustModal').style.display = 'none'; };
+        window.showUserDetailModal = function() { document.getElementById('userDetailModal').style.display = 'flex'; };
+        window.hideUserDetailModal = function() { document.getElementById('userDetailModal').style.display = 'none'; };
+        window.showBorrowRecordModal = function() { document.getElementById('borrowRecordModal').style.display = 'flex'; };
+        window.hideBorrowRecordModal = function() { document.getElementById('borrowRecordModal').style.display = 'none'; };
+
+        // 内容审核页面tab切换
+        (function() {
+            const tabItems = document.querySelectorAll('#page-audit .tab-item');
+            const lists = {
+                neighbor: document.getElementById('neighbor-list'),
+                market: document.getElementById('market-list'),
+                task: document.getElementById('task-list'),
+                report: document.getElementById('report-list')
+            };
+
+            if (tabItems.length && lists.neighbor) {
+                tabItems.forEach(item => {
+                    item.addEventListener('click', function() {
+                        tabItems.forEach(tab => tab.classList.remove('active'));
+                        this.classList.add('active');
+                        Object.values(lists).forEach(list => {
+                            if (list) list.classList.add('hidden');
+                        });
+                        const tabId = this.dataset.tab;
+                        if (lists[tabId]) lists[tabId].classList.remove('hidden');
+                    });
+                });
+            }
+        })(); // 注意这里的分号
+        // 内容审核页面tab切换
+        (function initToolsTabs() {
+            const toolsPage = document.getElementById('page-tools');
+            if (!toolsPage) return;
+            const tabItems = toolsPage.querySelectorAll('.tab-item');
+            const toolsContent = document.getElementById('tools-content');
+            const trucksContent = document.getElementById('trucks-content');
+
+            if (tabItems.length && toolsContent && trucksContent) {
+                tabItems.forEach(item => {
+                    item.addEventListener('click', function() {
+                        tabItems.forEach(tab => tab.classList.remove('active'));
+                        this.classList.add('active');
+                        const tab = this.dataset.tab;
+                        if (tab === 'tools') {
+                            toolsContent.classList.remove('hidden');
+                            trucksContent.classList.add('hidden');
+                        } else if (tab === 'trucks') {
+                            trucksContent.classList.remove('hidden');
+                            toolsContent.classList.add('hidden');
+                        }
+                    });
+                });
+            }
+        })(); // 注意这里的分号
+
+        // 系统设置页面垂直tab切换
+        (function initSettingsTabs() {
+            const settingsPage = document.getElementById('page-settings');
+            if (!settingsPage) return;
+            const verticalTabs = settingsPage.querySelectorAll('.vertical-tab');
+            const contents = {
+                points: document.getElementById('points-content'),
+                announcement: document.getElementById('announcement-content'),
+                permission: document.getElementById('permission-content'),
+                log: document.getElementById('log-content')
+            };
+
+            if (verticalTabs.length && contents.points) {
+                verticalTabs.forEach(tab => {
+                    tab.addEventListener('click', function() {
+                        verticalTabs.forEach(t => t.classList.remove('active'));
+                        this.classList.add('active');
+                        Object.values(contents).forEach(content => {
+                            if (content) content.classList.add('hidden');
+                        });
+                        const tabId = this.dataset.tab;
+                        if (contents[tabId]) contents[tabId].classList.remove('hidden');
+                    });
+                });
+            }
+        })(); // 注意这里的分号
+    })();
+</script>
+</body>
+</html>
